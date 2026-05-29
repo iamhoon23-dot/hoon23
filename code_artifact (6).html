@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>제주 경제 지표 인포그래픽 대시보드</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (for Excel Parsing) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: #f8fafc;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- 상단 네비게이션 바 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="p-2 bg-orange-500 text-white rounded-xl">
+                    <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-lg text-slate-900 leading-tight">제주 경제 지표 인포그래픽 대시보드</h1>
+                    <p class="text-xs text-slate-500">Jeju Economic Indicators Interactive Analyzer</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-3">
+                <button id="downloadSampleBtn" class="flex items-center space-x-2 text-sm font-medium text-orange-600 bg-orange-50 hover:bg-orange-100 px-4 py-2 rounded-lg transition-colors duration-200">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>샘플 CSV 다운로드</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        
+        <!-- 파일 업로드 및 데이터 정보 가이드 섹션 -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 파일 업로드 드롭존 (Left 1/3) -->
+            <div class="lg:col-span-1 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-950 mb-2 flex items-center gap-2">
+                        <i data-lucide="upload-cloud" class="text-orange-500 w-5 h-5"></i>
+                        데이터 파일 업로드
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-4">CSV 또는 Excel(.xlsx, .xls) 파일을 업로드하여 대시보드를 시각화하세요.</p>
+                </div>
+
+                <!-- 드롭존 구역 -->
+                <div id="dropzone" class="border-2 border-dashed border-slate-200 hover:border-orange-400 bg-slate-50 hover:bg-orange-50/20 rounded-xl p-8 text-center cursor-pointer transition-all duration-300 flex flex-col items-center justify-center my-4 h-48">
+                    <input type="file" id="fileInput" accept=".csv, .xlsx, .xls" class="hidden">
+                    <div id="uploadIcon" class="p-3 bg-white rounded-full shadow-sm text-slate-400 mb-3 transition-colors duration-300">
+                        <i data-lucide="file-up" class="w-8 h-8"></i>
+                    </div>
+                    <p class="text-sm font-semibold text-slate-700">파일을 드래그하여 놓거나 클릭하세요</p>
+                    <p class="text-xs text-slate-400 mt-1">CSV, XLSX, XLS 파일 지원 (최대 10MB)</p>
+                </div>
+
+                <!-- 현재 업로드된 파일 정보 표시 -->
+                <div id="fileInfo" class="hidden bg-slate-50 p-3 rounded-lg flex items-center justify-between">
+                    <div class="flex items-center space-x-2 overflow-hidden">
+                        <i data-lucide="file-spreadsheet" class="text-green-600 w-5 h-5 flex-shrink-0"></i>
+                        <span id="fileName" class="text-xs font-medium text-slate-700 truncate">No file uploaded</span>
+                    </div>
+                    <button id="removeFileBtn" class="text-slate-400 hover:text-red-500 transition-colors p-1">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 데이터 형식 및 요구 사항 안내 (Right 2/3) -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-950 mb-3 flex items-center gap-2">
+                        <i data-lucide="info" class="text-slate-600 w-5 h-5"></i>
+                        필수 데이터 칼럼 매핑 규칙
+                    </h3>
+                    <p class="text-sm text-slate-600 mb-4">업로드하는 파일은 다음 7가지 칼럼을 반드시 포함하고 있어야 올바르게 매핑되어 대시보드가 그려집니다.</p>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <span class="text-xs text-slate-400 block font-medium">연도</span>
+                            <span class="text-sm font-bold text-slate-800">Year</span>
+                            <span class="text-[10px] text-slate-500 block">예: 2024</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <span class="text-xs text-slate-400 block font-medium">지역내총생산</span>
+                            <span class="text-sm font-bold text-slate-800">GRDP</span>
+                            <span class="text-[10px] text-slate-500 block">단위: 십억 원</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <span class="text-xs text-slate-400 block font-medium">경제성장률</span>
+                            <span class="text-sm font-bold text-slate-800">Growth_Rate</span>
+                            <span class="text-[10px] text-slate-500 block">단위: %</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <span class="text-xs text-slate-400 block font-medium">소비자 물가지수</span>
+                            <span class="text-sm font-bold text-slate-800">CPI</span>
+                            <span class="text-[10px] text-slate-500 block">기준년도(100)</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <span class="text-xs text-slate-400 block font-medium">사업체 현황</span>
+                            <span class="text-sm font-bold text-slate-800">Businesses</span>
+                            <span class="text-[10px] text-slate-500 block">단위: 개소</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
+                            <span class="text-xs text-slate-400 block font-medium">관광객수</span>
+                            <span class="text-sm font-bold text-slate-800">Tourists</span>
+                            <span class="text-[10px] text-slate-500 block">단위: 명</span>
+                        </div>
+                        <div class="p-3 bg-orange-50 rounded-xl border border-orange-100 col-span-2">
+                            <span class="text-xs text-orange-400 block font-medium">감귤생산량</span>
+                            <span class="text-sm font-bold text-orange-800">Mandarin_Prod</span>
+                            <span class="text-[10px] text-orange-600 block">단위: 톤(t)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs text-amber-600 bg-amber-50 px-3 py-1 rounded-full font-medium inline-flex items-center gap-1">
+                        <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i> 한글/영문 칼럼명 모두 자동 매핑 지원됩니다.
+                    </span>
+                    <button id="loadDefaultBtn" class="text-sm font-semibold text-slate-700 hover:text-orange-500 flex items-center space-x-1.5 transition-colors">
+                        <span>샘플 데이터 바로 불러오기</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 대시보드 뷰 (데이터가 로드되었을 때만 표시) -->
+        <div id="dashboardContainer" class="space-y-8">
+            
+            <!-- 1. 주요 지표 요약 카드 (가장 최신 수치 기준) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <!-- GRDP -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute -right-4 -bottom-4 text-slate-50 group-hover:text-slate-100/80 transition-all duration-300 transform group-hover:scale-110">
+                        <i data-lucide="landmark" class="w-24 h-24"></i>
+                    </div>
+                    <div class="relative z-10 flex flex-col justify-between h-full">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium text-slate-500">최근 지역내총생산 (GRDP)</span>
+                            <span class="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg"><i data-lucide="landmark" class="w-4 h-4"></i></span>
+                        </div>
+                        <div>
+                            <span id="kpiGrdp" class="text-2xl font-bold text-slate-900">-</span>
+                            <span class="text-xs text-slate-400 ml-1">십억 원</span>
+                        </div>
+                        <div class="mt-2 text-xs flex items-center space-x-1">
+                            <span class="font-semibold text-indigo-600" id="kpiGrdpYear">-</span>
+                            <span class="text-slate-400">년도 기준 데이터</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 경제성장률 -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute -right-4 -bottom-4 text-slate-50 group-hover:text-slate-100/80 transition-all duration-300 transform group-hover:scale-110">
+                        <i data-lucide="trending-up" class="w-24 h-24"></i>
+                    </div>
+                    <div class="relative z-10 flex flex-col justify-between h-full">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium text-slate-500">최근 경제성장률</span>
+                            <span id="kpiGrowthIcon" class="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+                        </div>
+                        <div>
+                            <span id="kpiGrowth" class="text-2xl font-bold text-slate-900">-</span>
+                            <span class="text-xs text-slate-400 ml-1">%</span>
+                        </div>
+                        <div class="mt-2 text-xs flex items-center space-x-1">
+                            <span class="font-semibold text-slate-700" id="kpiGrowthCompare">전년 대비 변동</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 연간 관광객 수 -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute -right-4 -bottom-4 text-slate-50 group-hover:text-slate-100/80 transition-all duration-300 transform group-hover:scale-110">
+                        <i data-lucide="palmtree" class="w-24 h-24"></i>
+                    </div>
+                    <div class="relative z-10 flex flex-col justify-between h-full">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium text-slate-500">최근 연간 관광객 수</span>
+                            <span class="p-1.5 bg-sky-50 text-sky-600 rounded-lg"><i data-lucide="palmtree" class="w-4 h-4"></i></span>
+                        </div>
+                        <div>
+                            <span id="kpiTourists" class="text-2xl font-bold text-slate-900">-</span>
+                            <span class="text-xs text-slate-400 ml-1">명</span>
+                        </div>
+                        <div class="mt-2 text-xs flex items-center space-x-1">
+                            <span class="font-semibold text-sky-600" id="kpiTouristsDaily">-</span>
+                            <span class="text-slate-400">일평균 약 방문</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 감귤생산량 -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute -right-4 -bottom-4 text-orange-50 group-hover:text-orange-100/40 transition-all duration-300 transform group-hover:scale-110">
+                        <i data-lucide="sun" class="w-24 h-24"></i>
+                    </div>
+                    <div class="relative z-10 flex flex-col justify-between h-full">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-medium text-slate-500">최근 감귤 총생산량</span>
+                            <span class="p-1.5 bg-orange-50 text-orange-500 rounded-lg"><i data-lucide="sun" class="w-4 h-4"></i></span>
+                        </div>
+                        <div>
+                            <span id="kpiMandarin" class="text-2xl font-bold text-slate-900">-</span>
+                            <span class="text-xs text-slate-400 ml-1">톤(t)</span>
+                        </div>
+                        <div class="mt-2 text-xs flex items-center space-x-1">
+                            <span class="font-semibold text-orange-600" id="kpiMandarinYear">-</span>
+                            <span class="text-slate-400">최종 연도 수확량 기록</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 주요 차트 영역 (Grid Layout) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <!-- GRDP & 경제성장률 트렌드 차트 -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h4 class="font-bold text-base text-slate-900">지역내총생산(GRDP) 및 경제성장률 추이</h4>
+                                <p class="text-xs text-slate-400">제주 지역의 실질적인 거시 경제 성장 규모를 나타내는 핵심 지표</p>
+                            </div>
+                            <span class="p-2 bg-slate-50 rounded-lg text-slate-400"><i data-lucide="line-chart" class="w-4 h-4"></i></span>
+                        </div>
+                        <div class="h-80 w-full relative">
+                            <canvas id="grdpChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 관광 활성화 정도와 소비자 물가 간 상관관계 비교 분석 -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h4 class="font-bold text-base text-slate-900">연간 관광객 수 & 소비자물가지수(CPI) 상관 분석</h4>
+                                <p class="text-xs text-slate-400">관광객 유입과 생활 물가 변동과의 동행 여부를 분석합니다.</p>
+                            </div>
+                            <span class="p-2 bg-slate-50 rounded-lg text-slate-400"><i data-lucide="arrow-left-right" class="w-4 h-4"></i></span>
+                        </div>
+                        <div class="h-80 w-full relative">
+                            <canvas id="touristCpiChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 감귤 생산량 및 도내 등록 사업체 현황 시너지 분석 -->
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm lg:col-span-2">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- 감귤생산량 단독 추이 (Left) -->
+                        <div class="md:col-span-1 flex flex-col justify-between">
+                            <div>
+                                <h4 class="font-bold text-base text-slate-900 mb-1">감귤 수확량의 변화 추세</h4>
+                                <p class="text-xs text-slate-400 mb-4">연도별 생산 추이를 바탕으로 공급 변동성 진단</p>
+                                <div class="bg-orange-50/50 p-4 rounded-xl border border-orange-100/50 mb-4">
+                                    <span class="text-xs text-orange-600 font-semibold block mb-1">누적 종합 정보</span>
+                                    <div class="flex items-baseline space-x-2">
+                                        <span id="avgMandarin" class="text-xl font-bold text-orange-800">-</span>
+                                        <span class="text-xs text-orange-600">t (평균 생산량)</span>
+                                    </div>
+                                    <p class="text-[11px] text-slate-500 mt-1">이상 기후 대응 및 유통 조절 분석 기초자료로 활용</p>
+                                </div>
+                            </div>
+                            <div class="h-44 w-full relative">
+                                <canvas id="mandarinChart"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- 등록 사업체 수 및 성장 흐름 (Right) -->
+                        <div class="md:col-span-2 flex flex-col justify-between border-t md:border-t-0 md:border-l border-slate-100 md:pl-6 pt-6 md:pt-0">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <h4 class="font-bold text-base text-slate-900">지역 등록 사업체 현황 추세</h4>
+                                    <span class="text-xs bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-mono" id="businessPeriod">2015-2024</span>
+                                </div>
+                                <p class="text-xs text-slate-400 mb-4">창업 인프라 구축 및 지역 상권 활성도와 연계되는 사업체 수의 연도별 누적 현황</p>
+                            </div>
+                            <div class="h-48 w-full relative">
+                                <canvas id="businessChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. 원본 데이터 세부 대장 및 테이블 -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h4 class="font-bold text-base text-slate-900">제주 통합 분석 데이터 리포트 대장</h4>
+                        <p class="text-xs text-slate-400">업로드 및 파싱이 완료된 제주특별자치도 경제 복합 지표의 정량 수치 정보입니다.</p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span id="dataRowsCount" class="text-xs font-semibold text-slate-600 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">총 0개 연도 기록 로드됨</span>
+                    </div>
+                </div>
+
+                <!-- 데이터 테이블 컨테이너 -->
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200">
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-center">연도</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">지역내총생산 (GRDP, 십억 원)</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">경제성장률 (%)</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">소비자 물가지수 (CPI)</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">사업체 현황 (개소)</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">관광객 수 (명)</th>
+                                <th class="p-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">감귤 생산량 (톤, t)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody" class="divide-y divide-slate-100 bg-white">
+                            <tr>
+                                <td colspan="7" class="p-8 text-center text-slate-400 text-sm">
+                                    데이터 파일이 없거나 업로드 전입니다. 상단의 샘플 데이터를 불러오거나 파일을 추가하세요.
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- 푸터 정보 -->
+    <footer class="bg-slate-900 text-slate-400 py-8 border-t border-slate-800 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center md:flex md:items-center md:justify-between">
+            <div class="mb-4 md:mb-0">
+                <p class="text-sm font-semibold text-slate-300">제주특별자치도 경제 모니터링 시스템</p>
+                <p class="text-xs text-slate-500 mt-1">본 서비스는 지역 경제 다각도 융합 예측 모델 검증용 프로토타입 대시보드입니다.</p>
+            </div>
+            <div class="text-xs text-slate-500">
+                © 2026 Sandbox Analyzer. Powered by Chart.js & SheetJS
+            </div>
+        </div>
+    </footer>
+
+    <!-- 사용자 피드백 토스트 팝업 메시지 (alert() 대체용) -->
+    <div id="toastMessage" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 ease-out flex items-center bg-slate-900 text-white px-5 py-3 rounded-xl shadow-2xl max-w-sm space-x-3">
+        <span id="toastIcon" class="p-1 rounded-lg"></span>
+        <span id="toastText" class="text-sm font-medium"></span>
+    </div>
+
+    <!-- 스크립트 단독 작성 -->
+    <script>
+        // 1. 가상 제주 10개년 기초 시계열 데이터셋
+        const initialMockData = [
+            { Year: 2015, GRDP: 16980.5, Growth_Rate: 4.8, CPI: 94.2, Businesses: 62350, Tourists: 13660000, Mandarin_Prod: 638000 },
+            { Year: 2016, GRDP: 18240.2, Growth_Rate: 6.9, CPI: 95.5, Businesses: 66100, Tourists: 15850000, Mandarin_Prod: 567000 },
+            { Year: 2017, GRDP: 19120.8, Growth_Rate: 4.2, CPI: 97.4, Businesses: 70520, Tourists: 14750000, Mandarin_Prod: 576000 },
+            { Year: 2018, GRDP: 19890.3, Growth_Rate: 2.1, CPI: 98.9, Businesses: 75410, Tourists: 14310000, Mandarin_Prod: 607000 },
+            { Year: 2019, GRDP: 20310.1, Growth_Rate: 0.9, CPI: 99.1, Businesses: 79800, Tourists: 15280000, Mandarin_Prod: 491000 },
+            { Year: 2020, GRDP: 19580.4, Growth_Rate: -3.1, CPI: 100.0, Businesses: 85200, Tourists: 10230000, Mandarin_Prod: 512000 },
+            { Year: 2021, GRDP: 20540.9, Growth_Rate: 4.3, CPI: 102.5, Businesses: 92110, Tourists: 12010000, Mandarin_Prod: 613000 },
+            { Year: 2022, GRDP: 21290.5, Growth_Rate: 1.8, CPI: 108.6, Businesses: 98450, Tourists: 13890000, Mandarin_Prod: 582000 },
+            { Year: 2023, GRDP: 21850.2, Growth_Rate: 1.2, CPI: 112.1, Businesses: 103200, Tourists: 13370000, Mandarin_Prod: 554000 },
+            { Year: 2024, GRDP: 22410.7, Growth_Rate: 1.5, CPI: 115.3, Businesses: 106900, Tourists: 13650000, Mandarin_Prod: 561000 }
+        ];
+
+        // 대시보드 상태 관리 객체
+        let loadedData = [...initialMockData];
+        let chartInstances = {};
+
+        // DOM 요소 획득
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const fileInfo = document.getElementById('fileInfo');
+        const fileNameEl = document.getElementById('fileName');
+        const removeFileBtn = document.getElementById('removeFileBtn');
+        const loadDefaultBtn = document.getElementById('loadDefaultBtn');
+        const downloadSampleBtn = document.getElementById('downloadSampleBtn');
+        const dataRowsCount = document.getElementById('dataRowsCount');
+        const dataTableBody = document.getElementById('dataTableBody');
+
+        // 커스텀 토스트 알림창 출력 함수
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toastMessage');
+            const icon = document.getElementById('toastIcon');
+            const text = document.getElementById('toastText');
+
+            text.textContent = message;
+
+            // 타입별 스타일 세팅
+            if (type === 'success') {
+                icon.className = 'p-1 rounded-lg bg-emerald-500 text-white';
+                icon.innerHTML = '<i data-lucide="check" class="w-4 h-4"></i>';
+            } else if (type === 'error') {
+                icon.className = 'p-1 rounded-lg bg-rose-500 text-white';
+                icon.innerHTML = '<i data-lucide="x" class="w-4 h-4"></i>';
+            } else {
+                icon.className = 'p-1 rounded-lg bg-blue-500 text-white';
+                icon.innerHTML = '<i data-lucide="info" class="w-4 h-4"></i>';
+            }
+
+            // 아이콘 리프레시
+            lucide.createIcons();
+
+            // 표시 애니메이션
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3500);
+        }
+
+        // 초기 앱 구동 시 실행 루틴
+        window.addEventListener('load', () => {
+            lucide.createIcons();
+            initDashboard(loadedData);
+        });
+
+        // 2. 대시보드 초기화 및 차트 갱신 공통 비즈니스 로직
+        function initDashboard(data) {
+            if (!data || data.length === 0) {
+                showToast("표시할 유효한 지표 데이터 세트가 없습니다.", "error");
+                return;
+            }
+
+            // 오름차순 연도별 정렬 보증
+            data.sort((a, b) => a.Year - b.Year);
+
+            // 1) KPI 수치 매핑
+            updateKpiCards(data);
+
+            // 2) 데이터 테이블 렌더링
+            renderDataTable(data);
+
+            // 3) 차트 라이브러리 가동/파괴 후 재생성
+            renderGrdpChart(data);
+            renderTouristCpiChart(data);
+            renderMandarinChart(data);
+            renderBusinessChart(data);
+
+            dataRowsCount.textContent = `총 ${data.length}개 연도 기록 로드됨`;
+        }
+
+        // 최신 연도 기준 KPI 연동 정보 업데이트
+        function updateKpiCards(data) {
+            const latest = data[data.length - 1];
+            const prev = data.length > 1 ? data[data.length - 2] : null;
+
+            // GRDP 설정
+            document.getElementById('kpiGrdp').textContent = Number(latest.GRDP).toLocaleString();
+            document.getElementById('kpiGrdpYear').textContent = latest.Year;
+
+            // 경제성장률 설정
+            const growthValue = Number(latest.Growth_Rate);
+            const growthEl = document.getElementById('kpiGrowth');
+            growthEl.textContent = (growthValue >= 0 ? '+' : '') + growthValue.toFixed(1);
+            
+            const kpiGrowthIcon = document.getElementById('kpiGrowthIcon');
+            const kpiGrowthCompare = document.getElementById('kpiGrowthCompare');
+            if (growthValue >= 0) {
+                kpiGrowthIcon.className = "p-1.5 bg-emerald-50 text-emerald-600 rounded-lg";
+                kpiGrowthIcon.innerHTML = '<i data-lucide="trending-up" class="w-4 h-4"></i>';
+                kpiGrowthCompare.className = "font-semibold text-emerald-600";
+            } else {
+                kpiGrowthIcon.className = "p-1.5 bg-rose-50 text-rose-600 rounded-lg";
+                kpiGrowthIcon.innerHTML = '<i data-lucide="trending-down" class="w-4 h-4"></i>';
+                kpiGrowthCompare.className = "font-semibold text-rose-600";
+            }
+            
+            if (prev) {
+                const diff = (growthValue - Number(prev.Growth_Rate)).toFixed(1);
+                kpiGrowthCompare.textContent = `전년 대비 ${diff >= 0 ? '▲' : '▼'}${Math.abs(diff)}%p 변동`;
+            } else {
+                kpiGrowthCompare.textContent = "최초 기준 시점 데이터";
+            }
+
+            // 관광객 수 설정
+            document.getElementById('kpiTourists').textContent = Number(latest.Tourists).toLocaleString();
+            const dailyTourists = Math.round(latest.Tourists / 365);
+            document.getElementById('kpiTouristsDaily').textContent = dailyTourists.toLocaleString() + " 명";
+
+            // 감귤 총량 및 분석 연도 설정
+            document.getElementById('kpiMandarin').textContent = Number(latest.Mandarin_Prod).toLocaleString();
+            document.getElementById('kpiMandarinYear').textContent = latest.Year + "년도";
+
+            // 통계 서브 요약 (평균 감귤 수확량 계산)
+            const sumMandarin = data.reduce((acc, curr) => acc + Number(curr.Mandarin_Prod), 0);
+            const avgMandarin = Math.round(sumMandarin / data.length);
+            document.getElementById('avgMandarin').textContent = avgMandarin.toLocaleString();
+
+            const firstYear = data[0].Year;
+            const lastYear = data[data.length - 1].Year;
+            document.getElementById('businessPeriod').textContent = `${firstYear} ~ ${lastYear}`;
+
+            lucide.createIcons();
+        }
+
+        // 전체 연도 테이블 바인딩
+        function renderDataTable(data) {
+            dataTableBody.innerHTML = '';
+            
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition-colors duration-150';
+                
+                // 음수 경제성장률 컬러 처리
+                const growthColor = Number(row.Growth_Rate) >= 0 ? 'text-emerald-600' : 'text-rose-500';
+                const formattedGrowth = (Number(row.Growth_Rate) >= 0 ? '+' : '') + Number(row.Growth_Rate).toFixed(1) + '%';
+
+                tr.innerHTML = `
+                    <td class="p-4 text-center font-bold text-slate-900 border-r border-slate-100">${row.Year}년</td>
+                    <td class="p-4 text-right font-semibold text-slate-800">${Number(row.GRDP).toLocaleString()}</td>
+                    <td class="p-4 text-right font-bold ${growthColor}">${formattedGrowth}</td>
+                    <td class="p-4 text-right text-slate-600 font-mono">${Number(row.CPI).toFixed(1)}</td>
+                    <td class="p-4 text-right text-slate-700">${Number(row.Businesses).toLocaleString()}</td>
+                    <td class="p-4 text-right font-medium text-slate-800">${Number(row.Tourists).toLocaleString()} 명</td>
+                    <td class="p-4 text-right text-orange-600 font-semibold">${Number(row.Mandarin_Prod).toLocaleString()} t</td>
+                `;
+                dataTableBody.appendChild(tr);
+            });
+        }
+
+        // ---------------- 차트 생성 함수군 ----------------
+
+        // 1) GRDP 및 경제성장률 혼합 차트
+        function renderGrdpChart(data) {
+            if (chartInstances['grdpChart']) {
+                chartInstances['grdpChart'].destroy();
+            }
+
+            const ctx = document.getElementById('grdpChart').getContext('2d');
+            const labels = data.map(r => r.Year + '년');
+            const grdpData = data.map(r => r.GRDP);
+            const growthData = data.map(r => r.Growth_Rate);
+
+            chartInstances['grdpChart'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'GRDP (십억 원)',
+                            data: grdpData,
+                            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                            borderColor: 'rgba(99, 102, 241, 0.85)',
+                            borderWidth: 2,
+                            borderRadius: 6,
+                            yAxisID: 'yGrdp',
+                            order: 2
+                        },
+                        {
+                            label: '경제성장률 (%)',
+                            data: growthData,
+                            type: 'line',
+                            borderColor: '#10b981',
+                            backgroundColor: '#10b981',
+                            borderWidth: 3,
+                            pointBackgroundColor: '#10b981',
+                            pointHoverRadius: 8,
+                            tension: 0.35,
+                            yAxisID: 'yGrowth',
+                            order: 1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                        tooltip: { padding: 12, cornerRadius: 8 }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        yGrdp: {
+                            type: 'linear',
+                            position: 'left',
+                            title: { display: true, text: 'GRDP (십억)', font: { size: 10 } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        yGrowth: {
+                            type: 'linear',
+                            position: 'right',
+                            title: { display: true, text: '성장률 (%)', font: { size: 10 } },
+                            grid: { drawOnChartArea: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 2) 관광객 수 & 소비자물가지수 (CPI) 상관분석 차트
+        function renderTouristCpiChart(data) {
+            if (chartInstances['touristCpiChart']) {
+                chartInstances['touristCpiChart'].destroy();
+            }
+
+            const ctx = document.getElementById('touristCpiChart').getContext('2d');
+            const labels = data.map(r => r.Year + '년');
+            const tourists = data.map(r => r.Tourists);
+            const cpi = data.map(r => r.CPI);
+
+            chartInstances['touristCpiChart'] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: '연간 관광객 수 (명)',
+                            data: tourists,
+                            borderColor: '#0284c7',
+                            backgroundColor: 'rgba(2, 132, 199, 0.05)',
+                            fill: true,
+                            borderWidth: 2.5,
+                            tension: 0.25,
+                            yAxisID: 'yTourists'
+                        },
+                        {
+                            label: '소비자물가지수 (CPI)',
+                            data: cpi,
+                            borderColor: '#f43f5e',
+                            borderDash: [5, 5],
+                            borderWidth: 2,
+                            pointStyle: 'rectRot',
+                            pointRadius: 6,
+                            pointBackgroundColor: '#f43f5e',
+                            tension: 0.1,
+                            yAxisID: 'yCpi'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+                        tooltip: { padding: 12, cornerRadius: 8 }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        yTourists: {
+                            type: 'linear',
+                            position: 'left',
+                            title: { display: true, text: '관광객 (명)', font: { size: 10 } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        yCpi: {
+                            type: 'linear',
+                            position: 'right',
+                            title: { display: true, text: '물가지수', font: { size: 10 } },
+                            grid: { drawOnChartArea: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 3) 감귤 생산량 단독 미니 차트
+        function renderMandarinChart(data) {
+            if (chartInstances['mandarinChart']) {
+                chartInstances['mandarinChart'].destroy();
+            }
+
+            const ctx = document.getElementById('mandarinChart').getContext('2d');
+            const labels = data.map(r => r.Year);
+            const mandarin = data.map(r => r.Mandarin_Prod);
+
+            chartInstances['mandarinChart'] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '생산량 (t)',
+                        data: mandarin,
+                        borderColor: '#f97316',
+                        backgroundColor: 'rgba(249, 115, 22, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        borderWidth: 2,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#f97316'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { size: 9 } } },
+                        y: { grid: { color: '#f8fafc' }, ticks: { font: { size: 9 } } }
+                    }
+                }
+            });
+        }
+
+        // 4) 등록 사업체 수 및 성장 흐름 차트
+        function renderBusinessChart(data) {
+            if (chartInstances['businessChart']) {
+                chartInstances['businessChart'].destroy();
+            }
+
+            const ctx = document.getElementById('businessChart').getContext('2d');
+            const labels = data.map(r => r.Year + '년');
+            const businesses = data.map(r => r.Businesses);
+
+            chartInstances['businessChart'] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '사업체 수 (개소)',
+                        data: businesses,
+                        backgroundColor: 'rgba(71, 85, 105, 0.75)',
+                        hoverBackgroundColor: '#475569',
+                        borderRadius: 4,
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { padding: 10 }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { 
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ---------------- 파일 처리 및 파싱 파트 ----------------
+
+        // 업로드 파일 데이터 파싱 메인 파이프라인
+        function parseAndLoadFile(file) {
+            const reader = new FileReader();
+
+            // 엑셀 및 텍스트 파일 분기 리더 처리
+            const extension = file.name.split('.').pop().toLowerCase();
+            
+            reader.onload = function(e) {
+                try {
+                    const dataBytes = e.target.result;
+                    let parsedJson = [];
+
+                    if (extension === 'csv') {
+                        // CSV 텍스트 처리
+                        const text = new TextDecoder('utf-8').decode(new Uint8Array(dataBytes));
+                        parsedJson = csvToJSON(text);
+                    } else {
+                        // Excel 바이너리 처리
+                        const workbook = XLSX.read(dataBytes, { type: 'array' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        parsedJson = XLSX.utils.sheet_to_json(worksheet);
+                    }
+
+                    // 정상 구조 검증 및 매핑 유틸 가동
+                    const normalizedData = validateAndMapColumns(parsedJson);
+                    
+                    if (normalizedData.length === 0) {
+                        throw new Error("유효한 칼럼 구조나 레코드를 찾을 수 없습니다.");
+                    }
+
+                    loadedData = normalizedData;
+                    initDashboard(loadedData);
+
+                    // 성공 UI 갱신
+                    fileNameEl.textContent = file.name;
+                    fileInfo.classList.remove('hidden');
+                    document.getElementById('uploadIcon').className = 'p-3 bg-emerald-100 rounded-full shadow-sm text-emerald-600 mb-3 transition-colors';
+                    document.getElementById('uploadIcon').innerHTML = '<i data-lucide="file-check" class="w-8 h-8"></i>';
+                    lucide.createIcons();
+
+                    showToast(`"${file.name}" 파일(${normalizedData.length}개 연도)이 성공적으로 매핑되었습니다!`, "success");
+
+                } catch (error) {
+                    console.error(error);
+                    showToast("파일 파싱에 실패했습니다. 올바른 포맷의 칼럼 양식인지 점검해주세요.", "error");
+                }
+            };
+
+            reader.readAsArrayBuffer(file);
+        }
+
+        // CSV 원시 텍스트를 JSON 배열로 파싱하는 라이트 함수
+        function csvToJSON(csvText) {
+            const lines = csvText.split(/\r?\n/).filter(line => line.trim() !== '');
+            if (lines.length < 2) return [];
+
+            // 따옴표 내부 컴마 보호형 스플리터
+            const parseRow = (row) => {
+                const result = [];
+                let insideQuote = false;
+                let current = '';
+                for (let i = 0; i < row.length; i++) {
+                    const char = row[i];
+                    if (char === '"' || char === "'") {
+                        insideQuote = !insideQuote;
+                    } else if (char === ',' && !insideQuote) {
+                        result.push(current.trim().replace(/^["']|["']$/g, ''));
+                        current = '';
+                    } else {
+                        current += char;
+                    }
+                }
+                result.push(current.trim().replace(/^["']|["']$/g, ''));
+                return result;
+            };
+
+            const headers = parseRow(lines[0]);
+            const result = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const values = parseRow(lines[i]);
+                if (values.length === headers.length) {
+                    const obj = {};
+                    for (let j = 0; j < headers.length; j++) {
+                        obj[headers[j]] = values[j];
+                    }
+                    result.push(obj);
+                }
+            }
+            return result;
+        }
+
+        // 업로드 데이터 검증 및 칼럼 표준화 매핑 맵
+        function validateAndMapColumns(rawList) {
+            if (!Array.isArray(rawList) || rawList.length === 0) return [];
+
+            // 매핑 테이블 사전 구성 (한글 및 다양한 영문 표기 호환)
+            const mapTable = {
+                Year: ['연도', '년도', 'year', 'Year', 'YEAR', '연'],
+                GRDP: ['지역내총생산', '지역내총생산액', 'grdp', 'Grdp', 'GRDP', '총생산'],
+                Growth_Rate: ['경제성장률', '성장률', 'growth_rate', 'Growth_Rate', 'growthRate', 'GROWTH_RATE'],
+                CPI: ['소비자 물가지수', '소비자물가지수', '물가지수', 'cpi', 'Cpi', 'CPI'],
+                Businesses: ['사업체 현황', '사업체현황', '사업체수', '사업체 수', 'businesses', 'Businesses', 'BUSINESSES'],
+                Tourists: ['관광객수', '관광객 수', '방문객수', 'tourists', 'Tourists', 'TOURISTS'],
+                Mandarin_Prod: ['감귤생산량', '감귤 생산량', '귤생산량', 'mandarin_prod', 'Mandarin_Prod', 'MANDARIN_PROD']
+            };
+
+            // 객체의 프로퍼티 중 매핑 매칭되는 값 찾는 헬퍼 함수
+            const getValue = (obj, keyAliases) => {
+                for (const alias of keyAliases) {
+                    if (obj[alias] !== undefined && obj[alias] !== null && obj[alias] !== '') {
+                        // 세콤 콤마 등 문자 포맷 제거 후 파싱 가능한 실수 변환
+                        const cleanStr = String(obj[alias]).replace(/,/g, '').trim();
+                        return parseFloat(cleanStr);
+                    }
+                }
+                return null;
+            };
+
+            const processedList = [];
+
+            for (const item of rawList) {
+                const mappedRow = {};
+                
+                // 각 대상 칼럼별 매핑 점검
+                mappedRow.Year = getValue(item, mapTable.Year);
+                mappedRow.GRDP = getValue(item, mapTable.GRDP);
+                mappedRow.Growth_Rate = getValue(item, mapTable.Growth_Rate);
+                mappedRow.CPI = getValue(item, mapTable.CPI);
+                mappedRow.Businesses = getValue(item, mapTable.Businesses);
+                mappedRow.Tourists = getValue(item, mapTable.Tourists);
+                mappedRow.Mandarin_Prod = getValue(item, mapTable.Mandarin_Prod);
+
+                // 필수 지표인 '연도'가 정상적으로 숫자 파싱이 된 항목만 통계에 편입
+                if (!isNaN(mappedRow.Year)) {
+                    // 유실 데이터 디폴트 보간(0)
+                    mappedRow.GRDP = isNaN(mappedRow.GRDP) ? 0 : mappedRow.GRDP;
+                    mappedRow.Growth_Rate = isNaN(mappedRow.Growth_Rate) ? 0 : mappedRow.Growth_Rate;
+                    mappedRow.CPI = isNaN(mappedRow.CPI) ? 100 : mappedRow.CPI;
+                    mappedRow.Businesses = isNaN(mappedRow.Businesses) ? 0 : mappedRow.Businesses;
+                    mappedRow.Tourists = isNaN(mappedRow.Tourists) ? 0 : mappedRow.Tourists;
+                    mappedRow.Mandarin_Prod = isNaN(mappedRow.Mandarin_Prod) ? 0 : mappedRow.Mandarin_Prod;
+
+                    processedList.push(mappedRow);
+                }
+            }
+
+            return processedList;
+        }
+
+        // ---------------- 드롭존 및 버튼 이벤트 바인딩 ----------------
+
+        // 파일 드롭존 액션들
+        dropzone.addEventListener('click', () => fileInput.click());
+
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('border-orange-500', 'bg-orange-50/50');
+        });
+
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.classList.remove('border-orange-500', 'bg-orange-50/50');
+        });
+
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-orange-500', 'bg-orange-50/50');
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                parseAndLoadFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                parseAndLoadFile(e.target.files[0]);
+            }
+        });
+
+        // 파일 연결 지우기 및 초기 가상 데이터 셋 원복
+        removeFileBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); // 드롭존 클릭 유발 방지
+            fileInput.value = '';
+            loadedData = [...initialMockData];
+            initDashboard(loadedData);
+
+            fileInfo.classList.add('hidden');
+            document.getElementById('uploadIcon').className = 'p-3 bg-white rounded-full shadow-sm text-slate-400 mb-3 transition-colors';
+            document.getElementById('uploadIcon').innerHTML = '<i data-lucide="file-up" class="w-8 h-8"></i>';
+            lucide.createIcons();
+
+            showToast("업로드 파일이 해제되고 샘플 데이터셋으로 복원되었습니다.", "info");
+        });
+
+        // 기본 제공 데이터 강제 로드
+        loadDefaultBtn.addEventListener('click', () => {
+            loadedData = [...initialMockData];
+            initDashboard(loadedData);
+            showToast("기본 분석용 10개년 가상 데이터셋이 새로고침되었습니다.", "success");
+        });
+
+        // 사용자가 업로드 형식을 이해할 수 있도록 구조가 정의된 샘플 CSV 내려받기 기능 구현
+        downloadSampleBtn.addEventListener('click', () => {
+            const headers = "연도,지역내총생산,경제성장률,소비자 물가지수,사업체 현황,관광객수,감귤생산량\n";
+            const csvRows = initialMockData.map(r => 
+                `${r.Year},${r.GRDP},${r.Growth_Rate},${r.CPI},${r.Businesses},${r.Tourists},${r.Mandarin_Prod}`
+            ).join('\n');
+            
+            const csvContent = "data:text/csv;charset=utf-8,\ufeff" + encodeURIComponent(headers + csvRows);
+            const downloadLink = document.createElement("a");
+            downloadLink.setAttribute("href", csvContent);
+            downloadLink.setAttribute("download", "제주경제지표_샘플데이터.csv");
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            document.body.removeChild(downloadLink);
+            
+            showToast("업로드 템플릿 샘플 CSV 파일이 다운로드 되었습니다.", "success");
+        });
+    </script>
+</body>
+</html>
